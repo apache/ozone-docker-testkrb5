@@ -1,0 +1,84 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+name: Build and push image to GitHub Container Registry
+
+inputs:
+  # for docker/build-push-action
+  tags:
+    description: >
+      Tags to add.
+    required: true
+
+  build-args:
+    description: >
+      Optional build arguments to pass.
+    default: ''
+
+  labels:
+    description: >
+      Optional labels to add.
+    default: ''
+
+  platforms:
+    description: >
+      Platforms to build for.
+    default: 'linux/amd64'
+
+  push:
+    description: >
+      Whether to push or build only.  By default push is disabled for unsafe triggers.
+    default: ${{ !contains( 'pull_request , pull_request_target , workflow_run', github.event_name ) }}
+
+  username:
+    description: >
+      Username for login to registry.
+    default: ${{ github.actor }}
+
+  token:
+    description: >
+      Token to login to registry.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      if: ${{ inputs.platforms != 'linux/amd64' }}
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    - name: Login to GitHub Container Registry
+      id: login
+      if: ${{ inputs.push }}
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+
+    - name: Build and push image to GitHub Container Registry
+      id: build
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        build-args: ${{ inputs.build-args }}
+        labels: ${{ inputs.labels }}
+        platforms: ${{ inputs.platforms }}
+        push: ${{ inputs.push }}
+        tags: ${{ inputs.tags }}

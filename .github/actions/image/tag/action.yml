@@ -1,0 +1,95 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+name: Tag existing image
+description: >
+  Tag image that already exists in GitHub Container registry with some tag,
+  and push the additional tags (to possibly another registry).
+
+inputs:
+  source:
+    description: >
+      Existing image to tag (may be in other repository or registry).
+    required: true
+
+  image-name:
+    description: >
+      Image name, e.g. ozone.
+    required: true
+
+  patterns:
+    description: >
+      Patterns for tags to add, one per line.
+      See https://github.com/docker/metadata-action#tags-input
+    required: true
+
+  owner:
+    description: >
+      Image owner, e.g. apache.
+    default: ${{ github.repository_owner }}
+
+  registry:
+    description: >
+      Registry to push the image to.  For Docker Hub use docker.io.
+    default: ghcr.io
+
+  username:
+    description: >
+      Username for login to registry.
+    default: ${{ github.actor }}
+
+  token:
+    description: >
+      Token to login to registry.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Pull image
+      shell: bash
+      run: |
+        docker pull "$IMAGE"
+      env:
+        IMAGE: ${{ inputs.source }}
+
+    - name: Generate tags
+      uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+      with:
+        images: |
+          ${{ inputs.registry }}/${{ inputs.owner }}/${{ inputs.image-name }}
+        tags: |
+          ${{ inputs.patterns }}
+        flavor: |
+          latest=false
+
+    - name: Login to target registry
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        registry: ${{ inputs.registry }}
+        username: ${{ inputs.username }}
+        password: ${{ inputs.token }}
+
+    - name: Apply and push tags
+      shell: bash
+      run: |
+        set -x
+        for tag in ${DOCKER_METADATA_OUTPUT_TAGS}; do
+          docker buildx imagetools create --tag "${tag}" "${IMAGE}"
+        done
+      env:
+        IMAGE: ${{ inputs.source }}

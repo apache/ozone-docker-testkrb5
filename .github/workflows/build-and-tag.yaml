@@ -35,36 +35,14 @@ jobs:
     needs: build
     if: ${{ github.ref_type == 'tag' }}
     runs-on: ubuntu-24.04
-    env:
-      IMAGE_ID: ${{ needs.build.outputs.image-id }}
     permissions:
       contents: read
       packages: write
     steps:
-      - name: Generate tags
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+      - name: Tag image
+        uses: $/.github/actions/image/tag
         with:
-          images: |
-            ghcr.io/${{ github.repository_owner }}/ozone-testkrb5
-          tags: |
+          source: ${{ needs.build.outputs.image-id }}
+          image-name: ozone-testkrb5
+          patterns: |
             type=ref,event=tag
-          flavor: |
-            latest=false
-
-      - name: Pull image
-        run: |
-          docker pull "$IMAGE_ID"
-
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.repository_owner }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Apply tags to existing image
-        run: |
-          opts="$(echo "$DOCKER_METADATA_OUTPUT_TAGS" | sed "s@^@--tag @g" | xargs echo)"
-          if [[ -n "$opts" ]]; then
-            docker buildx imagetools create $opts "$IMAGE_ID"
-          fi
